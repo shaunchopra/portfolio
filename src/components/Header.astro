@@ -12,19 +12,78 @@ const { nav = true } = Astro.props;
   <div class="wrap masthead-row">
     <a class="masthead-name" href={nav ? '#top' : '/'}>{site.name}</a>
     {nav && (
-      <>
-        <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
-        <nav class="masthead-nav" id="site-nav" aria-label="Sections">
-          {sections.map((s) => (
-            <a href={`#${s.id}`}>{s.nav}</a>
-          ))}
-        </nav>
-      </>
+      <nav class="masthead-nav" id="site-nav" aria-label="Sections">
+        {sections.map((s) => (
+          <a href={`#${s.id}`}>{s.nav}</a>
+        ))}
+      </nav>
     )}
+    <div class="masthead-tools">
+      <button class="theme-toggle" type="button" aria-label="Switch colour theme" hidden>
+        <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+        </svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+        </svg>
+      </button>
+      {nav && (
+        <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+      )}
+    </div>
   </div>
 </header>
 
 <script>
+  import { site } from '../data/site';
+
+  // ---------- Light / dark toggle ----------
+  // The system setting is the default. Choosing the other theme saves an
+  // override (data-theme on <html> + localStorage); choosing the theme the
+  // system already uses clears it, so the site follows the system again.
+  const root = document.documentElement;
+  const systemDark = matchMedia('(prefers-color-scheme: dark)');
+  const toggle = document.querySelector<HTMLButtonElement>('.theme-toggle');
+
+  type Theme = 'light' | 'dark';
+  const systemTheme = (): Theme => (systemDark.matches ? 'dark' : 'light');
+  const currentTheme = (): Theme => (root.dataset.theme as Theme | undefined) ?? systemTheme();
+
+  function syncTheme(): void {
+    if (!toggle) return;
+    const theme = currentTheme();
+    toggle.dataset.current = theme;
+    toggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+    // Browser UI colour: the chosen theme, or each meta's own media query
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+      const own: Theme = meta.media.includes('dark') ? 'dark' : 'light';
+      meta.content = site.theme[root.dataset.theme ? theme : own];
+    }
+  }
+
+  if (toggle) {
+    toggle.hidden = false;
+    toggle.addEventListener('click', () => {
+      const next: Theme = currentTheme() === 'dark' ? 'light' : 'dark';
+      try {
+        if (next === systemTheme()) {
+          delete root.dataset.theme;
+          localStorage.removeItem('theme');
+        } else {
+          root.dataset.theme = next;
+          localStorage.setItem('theme', next);
+        }
+      } catch {
+        root.dataset.theme = next; // storage blocked: still switch for this visit
+      }
+      syncTheme();
+    });
+    systemDark.addEventListener('change', syncTheme);
+    syncTheme();
+  }
+
+  // ---------- Section menu ----------
   const header = document.querySelector<HTMLElement>('.masthead');
   const button = header?.querySelector<HTMLButtonElement>('.menu-button');
   const links = [...(header?.querySelectorAll<HTMLAnchorElement>('.masthead-nav a') ?? [])];
@@ -99,7 +158,51 @@ const { nav = true } = Astro.props;
 .masthead-nav {
   display: flex;
   gap: 1.5rem;
+  margin-left: auto;
   font-size: 0.9375rem;
+}
+
+.masthead-tools {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* Sun / moon: shows the theme you would switch to */
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-block: -0.5rem;
+  margin-right: -0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+
+.theme-toggle:hover {
+  color: var(--signal);
+}
+
+.theme-toggle svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.theme-toggle .icon-sun,
+.theme-toggle[data-current="dark"] .icon-moon {
+  display: none;
+}
+
+.theme-toggle[data-current="dark"] .icon-sun {
+  display: block;
 }
 
 .masthead-nav a {
@@ -153,9 +256,15 @@ const { nav = true } = Astro.props;
     display: block;
   }
 
+  .theme-toggle {
+    margin-right: 0;
+  }
+
   .has-menu .masthead-nav {
     display: none;
+    order: 3;
     flex-basis: 100%;
+    margin-left: 0;
     flex-direction: column;
     gap: 0;
     padding-block: 0.5rem 0.25rem;

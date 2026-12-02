@@ -210,7 +210,7 @@ const nodes = [
     link.classList.add('is-done');
     if (duration <= 0) return;
 
-    const moves = [movePacket(i, duration, back)];
+    const moves: Promise<unknown>[] = [movePacket(i, duration, back)];
     if (!back) {
       const scale = stacked.matches ? 'scaleY' : 'scaleX';
       const trail = link.querySelector<HTMLElement>('.trail')!;

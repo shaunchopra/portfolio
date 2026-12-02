@@ -21,6 +21,16 @@ const props = Astro.props;
     <meta name="theme-color" content={site.theme.light} media="(prefers-color-scheme: light)">
     <meta name="theme-color" content={site.theme.dark} media="(prefers-color-scheme: dark)">
     <meta name="color-scheme" content="light dark">
+    <!-- Apply a saved light/dark choice before first paint (no flash) -->
+    <script is:inline define:vars={{ themeColors: site.theme }}>
+      try {
+        const saved = localStorage.getItem('theme');
+        if (saved === 'light' || saved === 'dark') {
+          document.documentElement.dataset.theme = saved;
+          for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.content = themeColors[saved];
+        }
+      } catch {}
+    </script>
 
     <link rel="preload" href="/fonts/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/ibm-plex-sans-700.woff2" as="font" type="font/woff2" crossorigin>

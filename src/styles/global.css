@@ -51,11 +51,14 @@
   --section-y: clamp(4rem, 9vw, 8rem);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
+/* Dark follows the system unless the toggle chose light (data-theme on
+   <html>, set before first paint by the inline script in Base.astro). The
+   two dark blocks must stay identical. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     /* Dark: warm graphite, not black. Contrast on --paper: ink 14.3, ink-2 8.6, ink-3 5.3, signal 7.7 */
     --paper: #1a1814;
     --paper-2: #221f1a;
@@ -65,7 +68,20 @@
     --rule: #3d372e;
     --signal: #7fb88a;
     --on-ink: #1a1814;
+    color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --paper: #1a1814;
+  --paper-2: #221f1a;
+  --ink: #ede6d6;
+  --ink-2: #bdb4a3;
+  --ink-3: #958c7c;
+  --rule: #3d372e;
+  --signal: #7fb88a;
+  --on-ink: #1a1814;
+  color-scheme: dark;
 }
 
 /* ---------- Base ---------- */
