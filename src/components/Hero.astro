@@ -41,12 +41,11 @@ import { site, mailto } from '../data/site';
 .hero-name {
   grid-column: 1 / span 8;
   grid-row: 1;
-  font-size: clamp(3.5rem, min(11vw, 19vh), 10rem);
+  font-size: clamp(3.25rem, min(9.5vw, 17vh), 8.75rem);
   font-weight: 700;
-  font-stretch: 88%;
-  line-height: 0.85;
+  line-height: 0.95;
   letter-spacing: -0.035em;
-  margin-left: -0.04em; /* optical alignment of the S with the text below */
+  margin-left: -0.05em; /* optical alignment of the S with the text below */
 }
 
 .hero-name span {
@@ -111,7 +110,7 @@ import { site, mailto } from '../data/site';
 
 @media (max-width: 599px) {
   .hero-name {
-    font-size: 22vw;
+    font-size: 19vw;
   }
 
   .hero-text {

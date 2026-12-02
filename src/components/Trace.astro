@@ -53,6 +53,10 @@ const nodes = [
   // because anywhere else (local dev, a preview) the request never went
   // through Route 53, CloudFront or S3, so the numbers would be wrong.
   // ?demo plays the same animation with sample numbers, clearly labelled.
+  //
+  // After that first replay, a small packet keeps circling the route at a
+  // fixed pace (not real time) while the diagram is on screen. No loop at
+  // all for people who prefer reduced motion.
 
   const ON_LIVE_SITE = /(^|\.)shaunchopra\.com$/.test(location.hostname);
   const params = new URLSearchParams(location.search);
@@ -103,8 +107,11 @@ const nodes = [
     cache: Cache;
   }
 
-  /** [label, value] shows a measured value; a plain string is a note */
-  type Stat = [string, string] | string;
+  /**
+   * [label, value] shows a measured timing (set in mono); [label, value, false]
+   * a plain value such as the protocol; a bare string is a note.
+   */
+  type Stat = [string, string, boolean?] | string;
 
   const flow = document.getElementById('flow')!;
   const replay = document.getElementById('replay') as HTMLButtonElement;
@@ -145,6 +152,7 @@ const nodes = [
         label.textContent = stat[0];
         const value = document.createElement('b');
         value.textContent = stat[1];
+        if (stat[2] !== false) value.className = 'is-time';
         row.append(label, value);
       }
       el.append(row);
@@ -174,35 +182,45 @@ const nodes = [
     }
   }
 
-  // Move the packet along one connection (backwards for a return trip)
-  async function travel(i: number, duration: number, back = false): Promise<void> {
-    const link = links[i];
-    if (!link) return;
-    link.classList.add('is-done');
-    if (duration <= 0) return;
+  const EASE = 'cubic-bezier(0.45, 0, 0.55, 1)';
 
-    const packet = link.querySelector<HTMLElement>('.packet')!;
-    const trail = link.querySelector<HTMLElement>('.trail')!;
+  // Slide the packet along one connection (backwards for a return trip)
+  async function movePacket(i: number, duration: number, back = false): Promise<void> {
+    const packet = links[i]?.querySelector<HTMLElement>('.packet');
+    if (!packet || duration <= 0) return;
     const prop = stacked.matches ? 'top' : 'left';
-    const scale = stacked.matches ? 'scaleY' : 'scaleX';
     const [from, to] = back ? ['100%', '0%'] : ['0%', '100%'];
-    const timing: KeyframeAnimationOptions = { duration, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' };
-
-    const moves = [
-      packet.animate(
+    await packet
+      .animate(
         [
           { [prop]: from, opacity: 0 },
           { opacity: 1, offset: 0.12 },
           { opacity: 1, offset: 0.88 },
           { [prop]: to, opacity: 0 },
         ],
-        timing,
-      ),
-    ];
+        { duration, easing: EASE },
+      )
+      .finished.catch(() => {});
+  }
+
+  // First replay: the packet draws the connection solid as it goes
+  async function travel(i: number, duration: number, back = false): Promise<void> {
+    const link = links[i];
+    if (!link) return;
+    link.classList.add('is-done');
+    if (duration <= 0) return;
+
+    const moves = [movePacket(i, duration, back)];
     if (!back) {
-      moves.push(trail.animate([{ transform: `${scale}(0)` }, { transform: `${scale}(1)` }], { ...timing, fill: 'forwards' }));
+      const scale = stacked.matches ? 'scaleY' : 'scaleX';
+      const trail = link.querySelector<HTMLElement>('.trail')!;
+      moves.push(
+        trail
+          .animate([{ transform: `${scale}(0)` }, { transform: `${scale}(1)` }], { duration, easing: EASE, fill: 'forwards' })
+          .finished.catch(() => {}),
+      );
     }
-    await Promise.all(moves.map((a) => a.finished.catch(() => {})));
+    await Promise.all(moves);
   }
 
   async function busy(key: NodeKey, duration: number): Promise<void> {
@@ -219,6 +237,7 @@ const nodes = [
   async function play(v: Visit): Promise<void> {
     if (playing) return;
     playing = true;
+    stopLoop();
     replay.hidden = true;
     reset();
     flow.dataset.state = 'playing';
@@ -229,7 +248,7 @@ const nodes = [
     const d = (ms: number) => (still ? 0 : Math.min(1500, Math.max(450, ms * slow)));
 
     light('browser');
-    if (v.protocol) setStats('browser', [['Protocol', v.protocol]]);
+    if (v.protocol) setStats('browser', [['Protocol', v.protocol, false]]);
 
     await travel(0, d(v.dns));
     light('dns');
@@ -261,6 +280,85 @@ const nodes = [
     flow.dataset.state = 'done';
     playing = false;
     replay.hidden = still;
+    loop(v);
+  }
+
+  // ---------- Ambient loop ----------
+  // A small packet circles Browser -> Route 53 -> CloudFront (-> S3 on a
+  // miss) and back, every ~3 s at a fixed pace. Each node glows as it passes.
+  // Paused while the diagram is off screen or the tab is hidden.
+
+  const LEG_MS = 380;
+  const CYCLE_MS = 3000;
+
+  let loopRun = 0; // bumped to cancel a running loop
+  let inView = false;
+  let resume: (() => void) | null = null;
+
+  const canLoop = () => inView && !document.hidden;
+
+  function wake(): void {
+    if (resume && canLoop()) {
+      resume();
+      resume = null;
+    }
+  }
+
+  const whenAllowed = (): Promise<void> =>
+    canLoop() ? Promise.resolve() : new Promise<void>((r) => (resume = r));
+
+  new IntersectionObserver(([entry]) => {
+    inView = !!entry?.isIntersecting;
+    wake();
+  }).observe(flow);
+  document.addEventListener('visibilitychange', wake);
+
+  function glow(key: NodeKey): void {
+    const el = node(key);
+    el.classList.remove('is-glow');
+    void el.offsetWidth; // restart the glow if it is still fading
+    el.classList.add('is-glow');
+    setTimeout(() => el.classList.remove('is-glow'), 500);
+  }
+
+  function stopLoop(): void {
+    loopRun++;
+    flow.classList.remove('is-looping');
+  }
+
+  async function loop(v: Visit): Promise<void> {
+    if (reducedMotion.matches) return;
+    const run = ++loopRun;
+    flow.classList.add('is-looping');
+
+    // [connection, backwards?, node reached]
+    const route: [number, boolean, NodeKey][] = [
+      [0, false, 'dns'],
+      [1, false, 'edge'],
+      ...(v.cache === 'miss'
+        ? ([
+            [2, false, 'origin'],
+            [2, true, 'edge'],
+          ] as [number, boolean, NodeKey][])
+        : []),
+      [1, true, 'dns'],
+      [0, true, 'browser'],
+    ];
+
+    await sleep(CYCLE_MS / 2);
+    while (run === loopRun) {
+      await whenAllowed();
+      const start = performance.now();
+      glow('browser');
+      for (const [i, back, reached] of route) {
+        if (run !== loopRun) return;
+        await whenAllowed();
+        await movePacket(i, LEG_MS, back);
+        if (run !== loopRun) return;
+        glow(reached);
+      }
+      await sleep(Math.max(400, CYCLE_MS - (performance.now() - start)));
+    }
   }
 
   // Start when the diagram scrolls into view, so the replay is actually seen
@@ -385,7 +483,7 @@ const nodes = [
 .flow {
   --link: clamp(2.25rem, 4.5vw, 4.5rem); /* length of each connection */
   --mark: 0.875rem;
-  --node-pad: 1.25rem;
+  --node-pad: 1rem;
 }
 
 .flow-nodes {
@@ -399,8 +497,8 @@ const nodes = [
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: var(--node-pad);
+  gap: 0.3rem;
+  padding: var(--node-pad) calc(var(--node-pad) * 1.15);
   border: 1px solid var(--rule);
   background: var(--paper);
 }
@@ -420,10 +518,9 @@ const nodes = [
 }
 
 .node-name {
-  font-size: 1.25rem;
-  font-weight: 650;
-  font-stretch: 85%;
-  line-height: 1.2;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.25;
   letter-spacing: -0.01em;
 }
 
@@ -437,7 +534,7 @@ const nodes = [
 }
 
 .node-edge :global(b) {
-  font: 400 0.875rem/1.5 var(--mono);
+  font-weight: 500;
   color: var(--signal);
   margin-right: 0.15em;
 }
@@ -445,16 +542,16 @@ const nodes = [
 .node-role {
   color: var(--ink-2);
   font-size: 0.9375rem;
-  line-height: 1.5;
+  line-height: 1.45;
+  margin-bottom: 0.6rem;
 }
 
 .node-stats {
   display: grid;
   gap: 0.3rem;
-  margin-top: auto;
-  padding-top: 0.85rem;
+  margin-top: auto; /* numbers line up along the bottom of every node */
+  padding-top: 0.6rem;
   border-top: 1px solid var(--rule);
-  min-height: 2.5rem;
 }
 
 /* Nothing measured: a quiet dash, explained in the footnote below */
@@ -477,10 +574,15 @@ const nodes = [
 }
 
 .node-stats :global(.stat b) {
-  font: 400 0.875rem/1.5 var(--mono);
-  font-variant-numeric: tabular-nums;
+  font-weight: 500;
   color: var(--signal);
   white-space: nowrap;
+}
+
+/* Live timing numbers: the one place the mono face is used */
+.node-stats :global(.stat b.is-time) {
+  font: 400 0.875rem/1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .node-stats :global(.stat-note) {
@@ -510,7 +612,7 @@ const nodes = [
   position: absolute;
   z-index: 1;
   left: 100%;
-  top: calc(var(--node-pad) + 0.75rem); /* centre of the name row */
+  top: calc(var(--node-pad) + 0.7rem); /* centre of the name row */
   width: var(--link);
   height: 0;
   pointer-events: none;
@@ -566,12 +668,30 @@ const nodes = [
   opacity: 0;
 }
 
+/* The ambient loop: a smaller, quieter packet */
+.flow.is-looping .packet {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 20%, transparent);
+}
+
+/* A soft glow as the looping packet passes a node */
+.node.is-glow {
+  box-shadow:
+    0 0 0 1px var(--signal),
+    0 0 1.5rem -0.25rem color-mix(in srgb, var(--signal) 45%, transparent);
+}
+
 /* A node that is working (waiting on the first byte, downloading) */
 @media (prefers-reduced-motion: no-preference) {
   .node,
   .node-mark,
   .link::after {
-    transition: border-color 250ms ease, background-color 250ms ease, opacity 250ms ease;
+    transition:
+      border-color 250ms ease,
+      background-color 250ms ease,
+      opacity 250ms ease,
+      box-shadow 450ms ease;
   }
 
   .node.is-busy .node-mark {
