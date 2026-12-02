@@ -9,8 +9,12 @@ export const site = {
   locale: 'en_AU',
 
   title: 'Shaun Chopra · RMIT Computer Science student, AWS certified',
+  /** Search results snippet (kept under ~160 characters) */
   description:
-    'Shaun Chopra, Computer Science student at RMIT with three AWS certifications. Projects, certifications and contact.',
+    'Shaun Chopra: Computer Science student at RMIT, hooked on cloud from building and hosting websites. Three AWS certifications, looking for a summer internship.',
+  /** Link previews (Open Graph / Twitter) use the full hero intro */
+  socialDescription:
+    "I'm a Computer Science student at RMIT who got hooked on cloud by building and hosting my own websites. Three AWS certifications later, I'm looking for a summer internship.",
   ogImage: {
     path: '/og.png',
     width: 1200,
@@ -20,7 +24,7 @@ export const site = {
 
   jobTitle: 'Computer Science student',
   university: { name: 'RMIT University', url: 'https://www.rmit.edu.au' },
-  lead: 'Computer Science student at RMIT and AWS Certified Solutions Architect. I build websites and cloud projects, and I like shipping things people actually use.',
+  lead: "I'm a Computer Science student at RMIT who got hooked on cloud by building and hosting my own websites. Three AWS certifications later, I'm looking for a summer internship.",
   contactLead: "I'm looking for a summer internship or any chance to learn from an experienced team.",
 
   email: 'shaunchopra08@gmail.com',
@@ -38,6 +42,7 @@ export const mailto = `mailto:${site.email}?subject=${encodeURIComponent(site.em
 export const sections = [
   { id: 'route', nav: 'Route' },
   { id: 'certs', nav: 'Certifications' },
+  { id: 'experience', nav: 'Experience' },
   { id: 'projects', nav: 'Projects' },
   { id: 'skills', nav: 'Skills' },
   { id: 'education', nav: 'Education' },

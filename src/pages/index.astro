@@ -5,6 +5,7 @@ import Header from '../components/Header.astro';
 import Hero from '../components/Hero.astro';
 import Trace from '../components/Trace.astro';
 import Certifications from '../components/Certifications.astro';
+import Experience from '../components/Experience.astro';
 import Projects from '../components/Projects.astro';
 import Skills from '../components/Skills.astro';
 import Education from '../components/Education.astro';
@@ -80,12 +81,13 @@ const jsonLd = {
   ],
 };
 ---
-<Base title={site.title} description={site.description} path="/" jsonLd={jsonLd}>
+<Base title={site.title} description={site.description} socialDescription={site.socialDescription} path="/" jsonLd={jsonLd}>
   <Header />
   <main id="main" tabindex="-1">
     <Hero />
     <Trace />
     <Certifications />
+    <Experience />
     <Projects />
     <Skills />
     <Education />

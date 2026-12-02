@@ -1,0 +1,15 @@
+---
+import Section from './Section.astro';
+import { experience } from '../data/experience';
+---
+<Section id="experience" title="Experience">
+  <ul class="rows rows-dated">
+    {experience.map((role) => (
+      <li>
+        <span class="meta">{role.dates}</span>
+        <strong>{role.title}</strong>
+        <span class="desc">{role.where}. {role.summary}</span>
+      </li>
+    ))}
+  </ul>
+</Section>
