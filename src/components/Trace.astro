@@ -1,59 +1,62 @@
 ---
 // "How this page reaches you": the route a visit takes through the AWS setup
-// behind this site. The client script below fills in measured numbers, but
-// only on the live domain; everywhere else the static text stands.
+// behind this site, drawn as a flow. The client script below replays this
+// visit's measured timings along it, but only on the live domain (or with
+// ?demo for local previews); everywhere else the static text stands.
 import Section from './Section.astro';
 
-const hops = [
-  { key: 'browser', node: 'Your browser', role: 'asks for shaunchopra.com' },
-  { key: 'dns', node: 'Route 53', role: 'answers the DNS lookup' },
-  { key: 'edge', node: 'CloudFront', role: 'serves the page over HTTPS from the nearest edge location' },
-  { key: 'origin', node: 'S3', role: 'keeps the files in a private bucket in Sydney that only CloudFront can read' },
+const nodes = [
+  { key: 'browser', name: 'Your browser', role: 'asks for shaunchopra.com' },
+  { key: 'dns', name: 'Route 53', role: 'answers the DNS lookup' },
+  { key: 'edge', name: 'CloudFront', role: 'serves the page over HTTPS from the nearest edge location' },
+  { key: 'origin', name: 'S3 (Sydney)', role: 'keeps the files in a private bucket only CloudFront can read' },
 ] as const;
 ---
 <Section id="route" title="How this page reaches you">
   <p class="route-note" id="route-note">I set up the hosting for this site on AWS myself. Every visit takes this route.</p>
 
-  <div class="trace" id="trace" data-state="static">
-    <div class="trace-head" aria-hidden="true">
-      <span>Hop</span><span>Node</span><span>Role</span><span>This visit</span>
-    </div>
-    <ol class="trace-hops">
-      {hops.map((hop, i) => (
-        <li class="hop" data-hop={hop.key}>
-          <span class="hop-n" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-          <strong class="hop-node">{hop.node}</strong>
-          <span class="hop-role">{hop.role}</span>
-          <span class="hop-live" data-live={hop.key}></span>
+  <div class="flow" id="flow" data-state="static">
+    <ol class="flow-nodes">
+      {nodes.map((node, i) => (
+        <li class="node" data-node={node.key}>
+          <p class="node-head">
+            <span class="node-mark" aria-hidden="true"></span>
+            <strong class="node-name">{node.name}</strong>
+          </p>
+          {node.key === 'edge' && <p class="node-edge" data-edge></p>}
+          <p class="node-role">{node.role}</p>
+          <p class="node-stats" data-stats={node.key}></p>
+          {i < nodes.length - 1 && (
+            <span class="link" aria-hidden="true">
+              <span class="trail"></span>
+              <span class="packet"></span>
+            </span>
+          )}
         </li>
       ))}
     </ol>
 
-    <!-- Waterfall of this visit's real Navigation Timing phases.
-         Hidden until the script has genuine numbers to put in it. -->
-    <figure class="waterfall" id="waterfall" hidden>
-      <figcaption class="waterfall-cap">
-        <span>Timeline of this visit</span>
-        <span class="waterfall-total" id="waterfall-total"></span>
-      </figcaption>
-      <ol class="waterfall-rows" id="waterfall-rows"></ol>
-    </figure>
-
-    <p class="trace-foot" id="trace-foot">Live numbers appear when this page is served from shaunchopra.com. Anywhere else the request never passed through Route 53, CloudFront or S3, so there is nothing honest to measure.</p>
+    <div class="flow-foot">
+      <p class="trace-foot" id="trace-foot">Live numbers appear when this page is served from shaunchopra.com. Anywhere else the request never passed through Route 53, CloudFront or S3, so there is nothing honest to measure.</p>
+      <button class="replay text-link" id="replay" type="button" hidden>Replay</button>
+    </div>
   </div>
 </Section>
 
 <script>
-  // Show how long each stop took for THIS visit.
+  // Show how long each stop took for THIS visit, as a packet moving along
+  // the route.
   //
   // The browser records timings for the page load (the Navigation Timing API),
   // and CloudFront adds response headers saying which edge location answered
   // and whether it had the page cached. This only runs on the real site,
   // because anywhere else (local dev, a preview) the request never went
   // through Route 53, CloudFront or S3, so the numbers would be wrong.
-  // Off the live site no number is ever shown.
+  // ?demo plays the same animation with sample numbers, clearly labelled.
 
   const ON_LIVE_SITE = /(^|\.)shaunchopra\.com$/.test(location.hostname);
+  const params = new URLSearchParams(location.search);
+  const DEMO = params.has('demo');
 
   // CloudFront names edge locations after the nearest airport (MEL50-C1 etc.)
   const EDGE_CITIES: Record<string, string> = {
@@ -83,169 +86,289 @@ const hops = [
     'http/1.1': 'HTTP/1.1',
   };
 
-  const HOP_ORDER = ['browser', 'dns', 'edge', 'origin'] as const;
-  type Hop = (typeof HOP_ORDER)[number];
+  type NodeKey = 'browser' | 'dns' | 'edge' | 'origin';
+  type Cache = 'hit' | 'miss' | null;
 
-  /** A plain string, or [string] for an emphasised (measured) value */
-  type Part = string | [string];
-
-  function ms(value: number): string {
-    return Math.max(1, Math.round(value)) + ' ms';
+  interface Visit {
+    /** false when the browser reused its saved copy: nothing travelled */
+    network: boolean;
+    total: number;
+    dns: number;
+    connect: number;
+    tls: boolean;
+    firstByte: number;
+    download: number;
+    protocol?: string;
+    pop?: string;
+    cache: Cache;
   }
+
+  /** [label, value] shows a measured value; a plain string is a note */
+  type Stat = [string, string] | string;
+
+  const flow = document.getElementById('flow')!;
+  const replay = document.getElementById('replay') as HTMLButtonElement;
+  const links = [...flow.querySelectorAll<HTMLElement>('.link')];
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const stacked = matchMedia('(max-width: 899px)');
+
+  /** Milliseconds below a second, seconds above */
+  function fmt(ms: number): string {
+    if (ms >= 1000) return (ms / 1000).toFixed(2) + ' s';
+    return Math.max(1, Math.round(ms)) + ' ms';
+  }
+
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   function setText(id: string, text: string): void {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
   }
 
-  // Fill one hop's "This visit" cell, built from text nodes only
-  function setLive(name: Hop, parts: Part[]): void {
-    const el = document.querySelector<HTMLElement>(`[data-live="${name}"]`);
-    if (!el || parts.length === 0) return;
+  function node(key: NodeKey): HTMLElement {
+    return flow.querySelector<HTMLElement>(`[data-node="${key}"]`)!;
+  }
 
-    el.textContent = '';
-    for (const part of parts) {
-      if (Array.isArray(part)) {
-        const b = document.createElement('b');
-        b.textContent = part[0];
-        el.append(b);
+  // Fill a node's numbers, built from text nodes only
+  function setStats(key: NodeKey, stats: Stat[], append = false): void {
+    const el = flow.querySelector<HTMLElement>(`[data-stats="${key}"]`);
+    if (!el) return;
+    if (!append) el.textContent = '';
+    for (const stat of stats) {
+      const row = document.createElement('span');
+      row.className = 'stat';
+      if (typeof stat === 'string') {
+        row.classList.add('stat-note');
+        row.textContent = stat;
       } else {
-        el.append(part);
+        const label = document.createElement('span');
+        label.textContent = stat[0];
+        const value = document.createElement('b');
+        value.textContent = stat[1];
+        row.append(label, value);
       }
-    }
-
-    const hop = el.closest<HTMLElement>('.hop');
-    if (hop) {
-      hop.style.setProperty('--i', String(HOP_ORDER.indexOf(name)));
-      hop.classList.add('is-live');
+      el.append(row);
     }
   }
 
-  // Draw the real phases of this page load as a waterfall
-  function drawWaterfall(nav: PerformanceNavigationTiming, total: number): void {
-    const figure = document.getElementById('waterfall');
-    const list = document.getElementById('waterfall-rows');
-    if (!figure || !list || total <= 0) return;
+  function setEdge(pop?: string): void {
+    const el = flow.querySelector<HTMLElement>('[data-edge]');
+    if (!el || !pop) return;
+    const city = EDGE_CITIES[pop.slice(0, 3)];
+    el.textContent = '';
+    const code = document.createElement('b');
+    code.textContent = pop;
+    el.append(code, city ? ' ' + city + ' edge' : ' edge');
+  }
 
-    const phases: [string, number, number][] = [
-      ['DNS lookup', nav.domainLookupStart, nav.domainLookupEnd],
-      [nav.secureConnectionStart > 0 ? 'Connect + TLS' : 'Connect', nav.connectStart, nav.connectEnd],
-      ['First byte', nav.requestStart, nav.responseStart],
-      ['Download', nav.responseStart, nav.responseEnd],
+  const light = (key: NodeKey) => node(key).classList.add('is-lit');
+
+  function reset(): void {
+    for (const el of flow.querySelectorAll<HTMLElement>('.node')) {
+      el.classList.remove('is-lit', 'is-skipped', 'is-busy');
+    }
+    for (const el of flow.querySelectorAll<HTMLElement>('[data-stats]')) el.textContent = '';
+    for (const link of links) {
+      link.classList.remove('is-done');
+      for (const a of link.getAnimations({ subtree: true })) a.cancel();
+    }
+  }
+
+  // Move the packet along one connection (backwards for a return trip)
+  async function travel(i: number, duration: number, back = false): Promise<void> {
+    const link = links[i];
+    if (!link) return;
+    link.classList.add('is-done');
+    if (duration <= 0) return;
+
+    const packet = link.querySelector<HTMLElement>('.packet')!;
+    const trail = link.querySelector<HTMLElement>('.trail')!;
+    const prop = stacked.matches ? 'top' : 'left';
+    const scale = stacked.matches ? 'scaleY' : 'scaleX';
+    const [from, to] = back ? ['100%', '0%'] : ['0%', '100%'];
+    const timing: KeyframeAnimationOptions = { duration, easing: 'cubic-bezier(0.45, 0, 0.55, 1)' };
+
+    const moves = [
+      packet.animate(
+        [
+          { [prop]: from, opacity: 0 },
+          { opacity: 1, offset: 0.12 },
+          { opacity: 1, offset: 0.88 },
+          { [prop]: to, opacity: 0 },
+        ],
+        timing,
+      ),
     ];
-
-    phases
-      .filter(([, start, end]) => end > start && start >= nav.startTime)
-      .forEach(([label, start, end], i) => {
-        const row = document.createElement('li');
-        row.className = 'wf-row';
-        row.style.setProperty('--i', String(i));
-
-        const name = document.createElement('span');
-        name.className = 'wf-label';
-        name.textContent = label;
-
-        const track = document.createElement('span');
-        track.className = 'wf-track';
-        track.setAttribute('aria-hidden', 'true');
-        const bar = document.createElement('span');
-        bar.className = 'wf-bar';
-        bar.style.left = ((start - nav.startTime) / total) * 100 + '%';
-        bar.style.width = ((end - start) / total) * 100 + '%';
-        track.append(bar);
-
-        const value = document.createElement('span');
-        value.className = 'wf-ms';
-        value.textContent = ms(end - start);
-
-        row.append(name, track, value);
-        list.append(row);
-      });
-
-    setText('waterfall-total', 'Total ' + ms(total));
-    figure.hidden = false;
+    if (!back) {
+      moves.push(trail.animate([{ transform: `${scale}(0)` }, { transform: `${scale}(1)` }], { ...timing, fill: 'forwards' }));
+    }
+    await Promise.all(moves.map((a) => a.finished.catch(() => {})));
   }
 
-  async function showRoute(): Promise<void> {
+  async function busy(key: NodeKey, duration: number): Promise<void> {
+    if (duration <= 0) return;
+    node(key).classList.add('is-busy');
+    await sleep(duration);
+    node(key).classList.remove('is-busy');
+  }
+
+  let playing = false;
+
+  // Replay the visit in slow motion. Each leg's length is proportional to
+  // its real share of the load (with a floor so tiny phases stay visible).
+  async function play(v: Visit): Promise<void> {
+    if (playing) return;
+    playing = true;
+    replay.hidden = true;
+    reset();
+    flow.dataset.state = 'playing';
+
+    const still = reducedMotion.matches;
+    const phases = v.dns + v.connect + v.firstByte + v.download;
+    const slow = phases > 0 ? 2600 / phases : 0;
+    const d = (ms: number) => (still ? 0 : Math.min(1500, Math.max(450, ms * slow)));
+
+    light('browser');
+    if (v.protocol) setStats('browser', [['Protocol', v.protocol]]);
+
+    await travel(0, d(v.dns));
+    light('dns');
+    setStats('dns', [v.dns > 0 ? ['DNS lookup', fmt(v.dns)] : 'Already known, no lookup needed']);
+
+    await travel(1, d(v.connect));
+    light('edge');
+    setEdge(v.pop);
+    setStats('edge', [v.connect > 0 ? [v.tls ? 'Connect + TLS' : 'Connect', fmt(v.connect)] : 'Connection reused']);
+
+    if (v.cache === 'miss') {
+      const leg = d(v.firstByte) / 2;
+      await travel(2, leg);
+      light('origin');
+      setStats('origin', ['Sent a fresh copy to the edge']);
+      await travel(2, leg, true);
+    } else {
+      if (v.cache === 'hit') {
+        node('origin').classList.add('is-skipped');
+        setStats('origin', ['Skipped, the edge had a copy']);
+      }
+      await busy('edge', d(v.firstByte));
+    }
+    setStats('edge', [['First byte', fmt(v.firstByte)]], true);
+
+    await busy('browser', d(v.download));
+    setStats('browser', [['Download', fmt(v.download)]], true);
+
+    flow.dataset.state = 'done';
+    playing = false;
+    replay.hidden = still;
+  }
+
+  // Start when the diagram scrolls into view, so the replay is actually seen
+  function playWhenVisible(v: Visit): void {
+    replay.onclick = () => play(v);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          observer.disconnect();
+          play(v);
+        }
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(flow);
+  }
+
+  function announce(v: Visit, note: string, foot: string): void {
+    flow.dataset.state = 'ready';
+    setText('route-title', 'This page reached you in ' + fmt(v.total));
+    setText('route-note', note);
+    setText('trace-foot', foot);
+  }
+
+  async function measure(): Promise<void> {
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     if (!nav || nav.responseEnd === 0) return;
 
-    const trace = document.getElementById('trace');
-    if (trace) trace.dataset.state = 'live';
-
-    // transferSize is 0 when the browser reused its own saved copy of the
-    // page, which means nothing travelled the route this time.
-    const cameOverNetwork = nav.transferSize > 0;
-    let firstByte = '';
-
-    if (cameOverNetwork) {
-      const total = nav.responseEnd - nav.startTime;
-      setText('route-title', 'This page reached you in ' + ms(total));
-      setText('route-note', 'Measured in your browser just now. I set up this hosting on AWS myself.');
-      setText(
-        'trace-foot',
-        "Timings from your browser's Navigation Timing API for this visit. " +
-          "Edge location and cache status from CloudFront's x-amz-cf-pop and x-cache headers.",
-      );
-
-      const protocol = PROTOCOLS[nav.nextHopProtocol];
-      if (protocol) setLive('browser', ['connected over ', [protocol]]);
-
-      const dns = nav.domainLookupEnd - nav.domainLookupStart;
-      setLive('dns', dns > 0 ? ['answered in ', [ms(dns)]] : ['already known, no lookup needed']);
-
-      firstByte = ms(nav.responseStart - nav.requestStart);
-      setLive('edge', ['first byte back in ', [firstByte]]);
-
-      drawWaterfall(nav, total);
-    } else {
-      setText(
-        'trace-foot',
-        'Your browser reused its saved copy of this page, so nothing travelled the route this time. ' +
-          'Reload to measure a fresh trip.',
-      );
-    }
+    const v: Visit = {
+      // transferSize is 0 when the browser reused its own saved copy of the
+      // page, which means nothing travelled the route this time.
+      network: nav.transferSize > 0,
+      total: nav.responseEnd - nav.startTime,
+      dns: nav.domainLookupEnd - nav.domainLookupStart,
+      connect: nav.connectEnd - nav.connectStart,
+      tls: nav.secureConnectionStart > 0,
+      firstByte: nav.responseStart - nav.requestStart,
+      download: nav.responseEnd - nav.responseStart,
+      protocol: PROTOCOLS[nav.nextHopProtocol],
+      cache: null,
+    };
 
     // Ask CloudFront which edge location is answering and whether the page
     // was in its cache. HEAD returns only the headers, so this is tiny.
     try {
       const res = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
-      const pop = res.headers.get('x-amz-cf-pop') ?? '';
+      v.pop = res.headers.get('x-amz-cf-pop') ?? undefined;
       const cache = (res.headers.get('x-cache') ?? '').toLowerCase();
-      const code = pop.slice(0, 3);
-      const city = EDGE_CITIES[code] ?? code;
-
-      if (city) {
-        setLive(
-          'edge',
-          firstByte
-            ? [[pop], ' ' + city + ' edge, first byte back in ', [firstByte]]
-            : ['answered from the ', [city], ' edge (' + pop + ')'],
-        );
-      }
-
-      if (cache.includes('hit')) {
-        setLive('origin', ['not contacted this time, the edge has a copy ', ['cached']]);
-      } else if (cache.includes('miss')) {
-        setLive('origin', ['sends a ', ['fresh copy'], ' when the edge asks for one']);
-      }
+      v.cache = cache.includes('hit') ? 'hit' : cache.includes('miss') ? 'miss' : null;
     } catch {
-      // No headers, no problem: the panel still reads fine without them.
+      // No headers, no problem: the diagram still reads fine without them.
     }
+
+    if (!v.network) {
+      // Nothing to time, but the edge and cache facts are still real
+      setEdge(v.pop);
+      if (v.cache === 'hit') node('origin').classList.add('is-skipped');
+      setText(
+        'trace-foot',
+        'Your browser reused its saved copy of this page, so nothing travelled the route this time. ' +
+          'Reload to measure a fresh trip.',
+      );
+      return;
+    }
+
+    announce(
+      v,
+      'Measured in your browser just now, replayed in slow motion. I set up this hosting on AWS myself.',
+      "Timings from your browser's Navigation Timing API for this visit. " +
+        "Edge location and cache status from CloudFront's x-amz-cf-pop and x-cache headers.",
+    );
+    playWhenVisible(v);
   }
 
-  if (ON_LIVE_SITE) {
+  if (DEMO) {
+    const miss = params.get('demo') === 'miss';
+    const v: Visit = {
+      network: true,
+      total: miss ? 1240 : 312,
+      dns: 24,
+      connect: 61,
+      tls: true,
+      firstByte: miss ? 1012 : 148,
+      download: 39,
+      protocol: 'HTTP/2',
+      pop: 'MEL50-C1',
+      cache: miss ? 'miss' : 'hit',
+    };
+    announce(
+      v,
+      'Demo mode: these are sample numbers, not a measurement of this visit.',
+      miss
+        ? 'Demo of a cache miss. Use ?demo for a cache hit.'
+        : 'Demo of a cache hit. Use ?demo=miss to see the edge fetch from S3.',
+    );
+    playWhenVisible(v);
+  } else if (ON_LIVE_SITE) {
     // responseEnd is only final once the page has finished loading
     if (document.readyState === 'complete') {
-      showRoute();
+      measure();
     } else {
-      window.addEventListener('load', () => setTimeout(showRoute, 0));
+      window.addEventListener('load', () => setTimeout(measure, 0));
     }
   }
 </script>
 
 <style>
-/* ---------- Route: the request trace ---------- */
+/* ---------- Route: the request flow ---------- */
 :global(#route-title) {
   max-width: 22ch;
   text-wrap: balance;
@@ -259,107 +382,44 @@ const hops = [
   margin-bottom: clamp(2.5rem, 5vw, 3.5rem);
 }
 
-.trace {
-  --rail: 0.4375rem;  /* centre of the hop marker */
-  --cols: 4.25rem minmax(8rem, 0.8fr) minmax(0, 1.6fr) minmax(12rem, 1.2fr);
-  border-top: 1px solid var(--ink);
-  border-bottom: 1px solid var(--ink);
+.flow {
+  --link: clamp(2.25rem, 4.5vw, 4.5rem); /* length of each connection */
+  --mark: 0.875rem;
+  --node-pad: 1.25rem;
 }
 
-.trace-head,
-.hop {
+.flow-nodes {
   display: grid;
-  grid-template-columns: var(--cols);
-  column-gap: var(--gap);
-  align-items: baseline;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: var(--link);
 }
 
-.trace-head {
-  padding-block: 0.6rem;
-  border-bottom: 1px solid var(--rule);
-  font: 400 0.6875rem/1.4 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-3);
-}
-
-.hop {
+/* ---------- Nodes ---------- */
+.node {
   position: relative;
-  padding-block: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: var(--node-pad);
+  border: 1px solid var(--rule);
+  background: var(--paper);
 }
 
-.hop + .hop {
-  border-top: 1px solid var(--rule);
-}
-
-/* The rail: dashed while nothing is measured, drawn solid in signal as each
-   hop gets a real number. */
-.hop::before,
-.hop::after {
-  content: "";
-  position: absolute;
-  left: var(--rail);
-  width: 0;
-  top: 0;
-  bottom: 0;
-}
-
-.hop::before {
-  border-left: 1px dashed var(--rule);
-}
-
-.hop:first-child::before,
-.hop:first-child::after {
-  top: 1.95rem;
-}
-
-.hop:last-child::before,
-.hop:last-child::after {
-  bottom: calc(100% - 1.95rem);
-}
-
-.hop::after {
-  border-left: 2px solid var(--signal);
-  margin-left: -0.5px;
-  transform: scaleY(0);
-  transform-origin: top;
-}
-
-.hop.is-live::after {
-  transform: scaleY(1);
-}
-
-.hop-n {
-  position: relative;
-  z-index: 1;
+.node-head {
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  font: 400 0.8125rem/1 var(--mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-3);
 }
 
-.hop-n::before {
-  content: "";
+.node-mark {
   flex: none;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: var(--mark);
+  height: var(--mark);
   border: 1px solid var(--ink);
   background: var(--paper);
-  transition: background-color 200ms ease;
 }
 
-.hop.is-live .hop-n {
-  color: var(--signal);
-}
-
-.hop.is-live .hop-n::before {
-  background: var(--signal);
-  border-color: var(--signal);
-}
-
-.hop-node {
+.node-name {
   font-size: 1.25rem;
   font-weight: 650;
   font-stretch: 85%;
@@ -367,187 +427,244 @@ const hops = [
   letter-spacing: -0.01em;
 }
 
-.hop-role {
-  color: var(--ink-2);
-  line-height: 1.5;
+.node-edge:empty {
+  display: none;
 }
 
-.hop-live {
-  font: 400 0.8125rem/1.5 var(--mono);
-  font-variant-numeric: tabular-nums;
+.node-edge {
+  font-size: 0.9375rem;
   color: var(--ink);
 }
 
+.node-edge :global(b) {
+  font: 400 0.875rem/1.5 var(--mono);
+  color: var(--signal);
+  margin-right: 0.15em;
+}
+
+.node-role {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.node-stats {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: auto;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--rule);
+  min-height: 2.5rem;
+}
+
 /* Nothing measured: a quiet dash, explained in the footnote below */
-.hop-live:empty::before {
+.node-stats:empty::before {
   content: "\2014" / "not measured";
   color: var(--ink-3);
 }
 
-.hop-live :global(b) {
-  font-weight: 600;
-  color: var(--signal);
+.flow:is([data-state="ready"], [data-state="playing"]) .node-stats:empty::before {
+  content: none;
 }
 
-/* Waterfall of real Navigation Timing phases */
-.waterfall {
-  padding-block: 1.5rem 1.75rem;
-  border-top: 1px solid var(--ink);
-}
-
-.waterfall-cap {
+.node-stats :global(.stat) {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-  font: 400 0.6875rem/1.4 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--ink-3);
-}
-
-.waterfall-total {
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.trace :global(.wf-row) {
-  display: grid;
-  grid-template-columns: 4.25rem minmax(8rem, 0.8fr) minmax(0, 2.8fr) 4.5rem;
-  column-gap: var(--gap);
-  align-items: center;
-  min-height: 1.875rem;
-  font: 400 0.8125rem/1.4 var(--mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.trace :global(.wf-label) {
-  grid-column: 2;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: 0.9375rem;
   color: var(--ink-2);
 }
 
-.trace :global(.wf-track) {
-  position: relative;
-  height: 0.75rem;
-  background:
-    repeating-linear-gradient(to right, var(--rule) 0 1px, transparent 1px 10%);
+.node-stats :global(.stat b) {
+  font: 400 0.875rem/1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--signal);
+  white-space: nowrap;
 }
 
-.trace :global(.wf-bar) {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  min-width: 2px;
-  background: var(--signal);
-  transform-origin: left;
-}
-
-.trace :global(.wf-ms) {
-  text-align: right;
+.node-stats :global(.stat-note) {
   color: var(--ink);
 }
 
-.trace-foot {
-  padding-block: 1rem;
+.node.is-lit {
+  border-color: var(--signal);
+}
+
+.node.is-lit .node-mark {
+  background: var(--signal);
+  border-color: var(--signal);
+}
+
+.node.is-skipped {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
+.node.is-skipped .node-stats :global(.stat-note) {
+  color: var(--ink-2);
+}
+
+/* ---------- Connections and the packet ---------- */
+.link {
+  position: absolute;
+  z-index: 1;
+  left: 100%;
+  top: calc(var(--node-pad) + 0.75rem); /* centre of the name row */
+  width: var(--link);
+  height: 0;
+  pointer-events: none;
+}
+
+/* Dashed until the packet has crossed it */
+.link::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-top: 1px dashed var(--rule);
+}
+
+/* Arrowhead */
+.link::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -4px;
+  border-left: 6px solid var(--rule);
+  border-block: 4px solid transparent;
+}
+
+.link.is-done::after {
+  border-left-color: var(--signal);
+}
+
+.trail {
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 100%;
+  height: 2px;
+  background: var(--signal);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.link.is-done .trail {
+  transform: none;
+}
+
+.packet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--signal) 25%, transparent);
+  translate: -50% -50%;
+  opacity: 0;
+}
+
+/* A node that is working (waiting on the first byte, downloading) */
+@media (prefers-reduced-motion: no-preference) {
+  .node,
+  .node-mark,
+  .link::after {
+    transition: border-color 250ms ease, background-color 250ms ease, opacity 250ms ease;
+  }
+
+  .node.is-busy .node-mark {
+    animation: pulse 700ms ease-in-out infinite alternate;
+  }
+
+  .node-stats :global(.stat) {
+    animation: stat-in 350ms var(--ease) both;
+  }
+}
+
+@keyframes pulse {
+  to { box-shadow: 0 0 0 5px color-mix(in srgb, var(--signal) 30%, transparent); }
+}
+
+@keyframes stat-in {
+  from { opacity: 0; transform: translateY(0.25rem); }
+}
+
+/* ---------- Footnote ---------- */
+.flow-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
   border-top: 1px solid var(--rule);
-  font: 400 0.75rem/1.6 var(--mono);
+}
+
+.trace-foot {
+  max-width: 80ch;
+  font-size: 0.875rem;
+  line-height: 1.55;
   color: var(--ink-3);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .hop::after {
-    transition: transform 420ms var(--ease);
-    transition-delay: calc(var(--i, 0) * 140ms);
-  }
-
-  .trace[data-state="live"] :global(.wf-bar) {
-    animation: wf-draw 600ms var(--ease) both;
-    animation-delay: calc(var(--i, 0) * 120ms + 200ms);
-  }
+.replay {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
 }
 
-@keyframes wf-draw {
-  from { transform: scaleX(0); }
-}
-
-@media (max-width: 1099px) {
-  .trace {
-    --cols: 4.25rem minmax(0, 1fr) minmax(0, 1.4fr);
+/* ---------- Stacked: the route runs top to bottom ---------- */
+@media (max-width: 899px) {
+  .flow-nodes {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--link);
   }
 
-  .trace-head span:last-child {
-    display: none;
+  .link {
+    left: calc(var(--node-pad) + var(--mark) / 2);
+    top: 100%;
+    width: 0;
+    height: var(--link);
   }
 
-  .hop-live {
-    grid-column: 3;
-    margin-top: 0.4rem;
+  .link::before {
+    border-top: 0;
+    border-left: 1px dashed var(--rule);
   }
 
-  .hop-live:empty {
-    display: none;
+  .link::after {
+    right: auto;
+    top: auto;
+    bottom: 0;
+    left: -4px;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 6px solid var(--rule);
+    border-bottom: 0;
   }
 
-  .trace :global(.wf-row) {
-    grid-template-columns: 4.25rem minmax(7rem, 0.6fr) minmax(0, 2fr) 4rem;
-  }
-}
-
-@media (max-width: 599px) {
-  .trace {
-    --cols: 2.5rem minmax(0, 1fr);
+  .link.is-done::after {
+    border-top-color: var(--signal);
   }
 
-  .trace-head {
-    display: none;
+  .trail {
+    top: 0;
+    left: -1px;
+    width: 2px;
+    height: 100%;
+    transform: scaleY(0);
+    transform-origin: top;
   }
 
-  .hop {
-    row-gap: 0.3rem;
-    padding-block: 1.1rem;
+  .flow-foot {
+    flex-direction: column;
   }
-
-  .hop-n {
-    grid-row: 1 / span 3;
-    align-self: start;
-    padding-top: 0.2rem;
-  }
-
-  /* number is implied by the list on phones; keep just the marker */
-  .hop-n {
-    font-size: 0;
-  }
-
-  .hop:first-child::before,
-  .hop:first-child::after {
-    top: 1.75rem;
-  }
-
-  .hop:last-child::before,
-  .hop:last-child::after {
-    bottom: calc(100% - 1.75rem);
-  }
-
-  .hop-node,
-  .hop-role,
-  .hop-live {
-    grid-column: 2;
-    margin: 0;
-  }
-
-  .hop-role {
-    font-size: 0.9375rem;
-  }
-
-  .trace :global(.wf-row) {
-    grid-template-columns: 2.5rem minmax(0, 1fr) 3.75rem;
-    grid-template-areas: ". label ms" ". track track";
-    row-gap: 0.3rem;
-    padding-block: 0.3rem;
-  }
-
-  .trace :global(.wf-label) { grid-area: label; }
-  .trace :global(.wf-track) { grid-area: track; }
-  .trace :global(.wf-ms) { grid-area: ms; }
 }
 </style>

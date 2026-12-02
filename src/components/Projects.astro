@@ -4,7 +4,7 @@ import Section from './Section.astro';
 import { featured, more } from '../data/projects';
 ---
 <Section id="projects" title="Projects">
-  {featured.map((project, i) => (
+  {featured.map((project) => (
     <article class="project">
       <figure class="project-shot">
         <Picture
@@ -18,7 +18,7 @@ import { featured, more } from '../data/projects';
         />
       </figure>
       <div class="project-body">
-        <p class="project-kicker mono">P.{String(i + 1).padStart(2, '0')} &middot; {project.kicker}</p>
+        <p class="project-kicker">{project.kicker}</p>
         <h3>{project.name}</h3>
         <p>{project.summary}</p>
         <dl class="spec">
@@ -64,9 +64,8 @@ import { featured, more } from '../data/projects';
 }
 
 .project-kicker {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 0.9375rem;
+  font-weight: 550;
   color: var(--signal);
 }
 
@@ -100,10 +99,7 @@ import { featured, more } from '../data/projects';
 }
 
 .sub-title {
-  font: 400 0.75rem/1.6 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ink-3);
-  padding-bottom: 0.75rem;
+  font-size: clamp(1.25rem, 1.8vw, 1.5rem);
+  padding-bottom: 1rem;
 }
 </style>

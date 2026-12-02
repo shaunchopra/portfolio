@@ -12,10 +12,9 @@ import { site } from '../data/site';
 >
   <Header nav={false} />
   <main id="main" tabindex="-1">
-    <div class="wrap grid notfound">
+    <div class="wrap notfound">
       <p class="notfound-code" aria-hidden="true">4<em>0</em>4</p>
-      <p class="section-label"><span class="idx">404</span> / Not found</p>
-      <div class="section-body">
+      <div class="notfound-body">
         <h1>This page isn't here</h1>
         <p>There is no page at this address. It may have moved, or the link may have a typo.</p>
         <a class="btn" href="/">Back to the home page</a>
@@ -32,7 +31,6 @@ import { site } from '../data/site';
 }
 
 .notfound-code {
-  grid-column: 1 / -1;
   font-size: clamp(6rem, 26vw, 22rem);
   font-weight: 700;
   font-stretch: 75%;
@@ -47,7 +45,7 @@ import { site } from '../data/site';
   color: var(--signal);
 }
 
-.notfound .section-body {
+.notfound-body {
   padding-top: clamp(2rem, 4vw, 3rem);
 }
 
@@ -60,19 +58,9 @@ import { site } from '../data/site';
   margin-bottom: 1.25rem;
 }
 
-.notfound .section-body > p {
+.notfound-body > p {
   max-width: 44ch;
   color: var(--ink-2);
   margin-bottom: 2rem;
-}
-
-.notfound .section-label {
-  padding-top: clamp(2rem, 4vw, 3rem);
-}
-
-@media (max-width: 899px) {
-  .notfound .section-body {
-    padding-top: 0;
-  }
 }
 </style>

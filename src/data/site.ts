@@ -21,7 +21,6 @@ export const site = {
   jobTitle: 'Computer Science student',
   university: { name: 'RMIT University', url: 'https://www.rmit.edu.au' },
   lead: 'Computer Science student at RMIT and AWS Certified Solutions Architect. I build websites and cloud projects, and I like shipping things people actually use.',
-  seeking: 'A summer internship',
   contactLead: "I'm looking for a summer internship or any chance to learn from an experienced team.",
 
   email: 'shaunchopra08@gmail.com',
@@ -35,19 +34,15 @@ export const site = {
 
 export const mailto = `mailto:${site.email}?subject=${encodeURIComponent(site.emailSubject)}`;
 
-// Numbered sections, in page order. The header nav and the "01 / ..." labels both read this.
+// Sections, in page order. The header nav reads this.
 export const sections = [
-  { id: 'route', nav: 'Route', label: 'Request trace' },
-  { id: 'certs', nav: 'Certifications', label: 'Credentials' },
-  { id: 'projects', nav: 'Projects', label: 'Work' },
-  { id: 'skills', nav: 'Skills', label: 'Toolkit' },
-  { id: 'education', nav: 'Education', label: 'Study' },
-  { id: 'contact', nav: 'Contact', label: 'Contact' },
+  { id: 'route', nav: 'Route' },
+  { id: 'certs', nav: 'Certifications' },
+  { id: 'projects', nav: 'Projects' },
+  { id: 'skills', nav: 'Skills' },
+  { id: 'education', nav: 'Education' },
+  { id: 'contact', nav: 'Contact' },
 ] as const;
 
 export type SectionId = (typeof sections)[number]['id'];
 
-export function sectionMeta(id: SectionId) {
-  const i = sections.findIndex((s) => s.id === id);
-  return { ...sections[i]!, index: String(i + 1).padStart(2, '0') };
-}

@@ -12,27 +12,71 @@ const { nav = true } = Astro.props;
   <div class="wrap masthead-row">
     <a class="masthead-name" href={nav ? '#top' : '/'}>{site.name}</a>
     {nav && (
-      <nav class="masthead-nav" aria-label="Sections">
-        {sections.map((s, i) => (
-          <a href={`#${s.id}`}>
-            <span class="idx" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>{s.nav}
-          </a>
-        ))}
-      </nav>
+      <>
+        <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+        <nav class="masthead-nav" id="site-nav" aria-label="Sections">
+          {sections.map((s) => (
+            <a href={`#${s.id}`}>{s.nav}</a>
+          ))}
+        </nav>
+      </>
     )}
   </div>
 </header>
+
+<script>
+  const header = document.querySelector<HTMLElement>('.masthead');
+  const button = header?.querySelector<HTMLButtonElement>('.menu-button');
+  const links = [...(header?.querySelectorAll<HTMLAnchorElement>('.masthead-nav a') ?? [])];
+
+  if (header && button && links.length) {
+    // Small screens get a Menu button instead of a wrapping row of links
+    header.classList.add('has-menu');
+    button.hidden = false;
+
+    const setOpen = (open: boolean) => {
+      header.classList.toggle('is-open', open);
+      button.setAttribute('aria-expanded', String(open));
+      button.textContent = open ? 'Close' : 'Menu';
+    };
+
+    button.addEventListener('click', () => setOpen(!header.classList.contains('is-open')));
+    for (const link of links) link.addEventListener('click', () => setOpen(false));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && header.classList.contains('is-open')) {
+        setOpen(false);
+        button.focus();
+      }
+    });
+
+    // Underline the link for the section currently in view
+    const byId = new Map(links.map((a) => [a.hash.slice(1), a]));
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          for (const a of links) a.removeAttribute('aria-current');
+          byId.get(entry.target.id)?.setAttribute('aria-current', 'true');
+        }
+      },
+      { rootMargin: '-35% 0px -60% 0px' },
+    );
+    for (const id of byId.keys()) {
+      const section = document.getElementById(id);
+      if (section) observer.observe(section);
+    }
+  }
+</script>
 
 <style>
 /* ---------- Masthead ---------- */
 .masthead-row {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.75rem 2rem;
-  padding-block: 1.25rem 1rem;
+  gap: 2rem;
+  padding-block: 1.1rem;
 }
 
 .masthead-row::after {
@@ -45,6 +89,7 @@ const { nav = true } = Astro.props;
 }
 
 .masthead-name {
+  flex: none;
   font-weight: 650;
   font-stretch: 85%;
   font-size: 1.125rem;
@@ -54,28 +99,76 @@ const { nav = true } = Astro.props;
 
 .masthead-nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1.5rem;
-  font: 400 0.75rem/1.4 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  gap: 1.5rem;
+  font-size: 0.9375rem;
 }
 
 .masthead-nav a {
   color: var(--ink-2);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.35em;
   padding-block: 0.25rem;
+  white-space: nowrap;
+  transition: color 150ms ease, text-decoration-color 150ms ease;
 }
 
 .masthead-nav a:hover {
   color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--signal);
-  text-underline-offset: 0.3em;
+  text-decoration-color: var(--rule);
 }
 
-.masthead-nav .idx {
-  color: var(--signal);
-  margin-right: 0.45em;
+.masthead-nav a[aria-current] {
+  color: var(--ink);
+  text-decoration-color: var(--signal);
+}
+
+.menu-button {
+  display: none;
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 0.9375rem/1.4 var(--sans);
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.35em;
+  cursor: pointer;
+}
+
+@media (max-width: 759px) {
+  /* Without JS the links simply wrap; with it, they fold behind the button */
+  .masthead-nav {
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+  }
+
+  .has-menu .masthead-row {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .has-menu .menu-button {
+    display: block;
+  }
+
+  .has-menu .masthead-nav {
+    display: none;
+    flex-basis: 100%;
+    flex-direction: column;
+    gap: 0;
+    padding-block: 0.5rem 0.25rem;
+    font-size: 1.125rem;
+  }
+
+  .has-menu.is-open .masthead-nav {
+    display: flex;
+  }
+
+  .has-menu .masthead-nav a {
+    padding-block: 0.6rem;
+  }
 }
 </style>
