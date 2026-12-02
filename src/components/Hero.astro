@@ -21,7 +21,7 @@ import { site, mailto } from '../data/site';
       alt={site.name}
       formats={['avif', 'webp']}
       widths={[300, 450, 600]}
-      sizes="(max-width: 599px) calc(100vw - 2rem), (max-width: 899px) 40vw, 380px"
+      sizes="(max-width: 599px) 70vw, (max-width: 899px) 40vw, 380px"
       priority
     />
   </div>
@@ -126,7 +126,8 @@ import { site, mailto } from '../data/site';
   .hero-photo {
     grid-column: 1 / -1;
     grid-row: 3;
-    max-width: none;
+    justify-self: center;
+    max-width: 70%;
     margin-top: 2.25rem;
   }
 }

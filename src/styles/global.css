@@ -63,6 +63,7 @@
     --pad: 1rem;
     --fs-sm: 1rem;
     --fs-xs: 1rem;
+    --section-y: 2.25rem;
   }
 }
 
@@ -371,6 +372,19 @@ h3 {
   .rows-dated .desc {
     grid-column: 1;
     grid-row: auto;
+  }
+}
+
+/* Phones: tighter gaps between sections (last line to next heading goes
+   from 88px to 52px, about 40% less), and a list ending a section drops
+   its bottom rule so only the next section's own rule sits between them */
+@media (max-width: 599px) {
+  .section-inner {
+    padding-top: 1rem;
+  }
+
+  .rows {
+    border-bottom: 0;
   }
 }
 

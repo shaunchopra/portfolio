@@ -60,20 +60,39 @@ import { certs } from '../data/certs';
   color: var(--ink-3);
 }
 
-@media (max-width: 479px) {
+/* Phones: badge on the left, centred against the name with the level
+   directly beneath it */
+@media (max-width: 599px) {
+  .certs {
+    border-bottom: 0;
+  }
+
   .cert {
     grid-template-columns: 3rem minmax(0, 1fr);
-    row-gap: 0.25rem;
+    grid-template-rows: 1fr auto auto 1fr;
+    row-gap: 0;
+  }
+
+  /* The grid item is Astro's <picture> wrapper, not the <img> inside it */
+  .cert :global(picture) {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: center;
   }
 
   .cert :global(img) {
-    grid-row: 1 / span 2;
     width: 2.75rem;
     height: 3.25rem;
   }
 
+  .cert-name {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
   .cert-level {
     grid-column: 2;
+    grid-row: 3;
   }
 }
 </style>
