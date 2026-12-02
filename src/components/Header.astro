@@ -135,7 +135,7 @@ const { nav = true } = Astro.props;
   align-items: center;
   justify-content: space-between;
   gap: 2rem;
-  padding-block: 1.1rem;
+  padding-block: 0.5rem;
 }
 
 .masthead-row::after {
@@ -149,6 +149,9 @@ const { nav = true } = Astro.props;
 
 .masthead-name {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   font-weight: 700;
   font-size: 1.0625rem;
   letter-spacing: -0.01em;
@@ -159,7 +162,7 @@ const { nav = true } = Astro.props;
   display: flex;
   gap: 1.5rem;
   margin-left: auto;
-  font-size: 0.9375rem;
+  font-size: var(--fs-sm);
 }
 
 .masthead-tools {
@@ -172,10 +175,9 @@ const { nav = true } = Astro.props;
 .theme-toggle {
   display: grid;
   place-items: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  margin-block: -0.5rem;
-  margin-right: -0.5rem;
+  width: var(--tap);
+  height: var(--tap);
+  margin-right: -0.6rem; /* line the icon up with the right edge */
   padding: 0;
   border: 0;
   background: none;
@@ -206,14 +208,24 @@ const { nav = true } = Astro.props;
 }
 
 .masthead-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap);
   color: var(--ink-2);
   text-decoration: underline;
   text-decoration-color: transparent;
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.35em;
-  padding-block: 0.25rem;
   white-space: nowrap;
   transition: color 150ms ease, text-decoration-color 150ms ease;
+}
+
+/* Touch screens: short links like "Skills" get a 44px-wide target too */
+@media (pointer: coarse) {
+  .masthead-nav a {
+    min-width: var(--tap);
+  }
 }
 
 .masthead-nav a:hover {
@@ -228,11 +240,13 @@ const { nav = true } = Astro.props;
 
 .menu-button {
   display: none;
-  padding: 0.35rem 0;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0;
   border: 0;
   background: none;
   color: var(--ink);
-  font: 500 0.9375rem/1.4 var(--sans);
+  font: 500 var(--fs-sm)/1.4 var(--sans);
   text-decoration: underline;
   text-decoration-color: var(--signal);
   text-decoration-thickness: 1.5px;
@@ -260,6 +274,10 @@ const { nav = true } = Astro.props;
     margin-right: 0;
   }
 
+  .masthead-tools {
+    gap: 0.5rem;
+  }
+
   .has-menu .masthead-nav {
     display: none;
     order: 3;
@@ -276,7 +294,8 @@ const { nav = true } = Astro.props;
   }
 
   .has-menu .masthead-nav a {
-    padding-block: 0.6rem;
+    justify-content: flex-start;
+    padding-block: 0.35rem;
   }
 }
 </style>

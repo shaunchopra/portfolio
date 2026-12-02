@@ -21,7 +21,7 @@ import { site, mailto } from '../data/site';
       alt={site.name}
       formats={['avif', 'webp']}
       widths={[300, 450, 600]}
-      sizes="(max-width: 599px) 70vw, (max-width: 899px) 40vw, 380px"
+      sizes="(max-width: 599px) calc(100vw - 2rem), (max-width: 899px) 40vw, 380px"
       priority
     />
   </div>
@@ -109,8 +109,14 @@ import { site, mailto } from '../data/site';
 }
 
 @media (max-width: 599px) {
+  /* Phones: two-line name that isn't huge, intro and buttons up top,
+     then the photo at full width */
+  .hero {
+    padding-top: 1.75rem;
+  }
+
   .hero-name {
-    font-size: 19vw;
+    font-size: clamp(3rem, 16.5vw, 4.75rem);
   }
 
   .hero-text {
@@ -118,10 +124,10 @@ import { site, mailto } from '../data/site';
   }
 
   .hero-photo {
-    grid-column: 1 / span 9;
+    grid-column: 1 / -1;
     grid-row: 3;
-    justify-self: start;
-    margin-top: 2.5rem;
+    max-width: none;
+    margin-top: 2.25rem;
   }
 }
 </style>

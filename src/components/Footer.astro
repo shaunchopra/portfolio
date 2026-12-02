@@ -43,7 +43,7 @@ const year = new Date().getFullYear();
   gap: 0.5rem 2rem;
   padding-block: 1.25rem 2.5rem;
   position: relative;
-  font-size: 0.875rem;
+  font-size: var(--fs-xs);
   line-height: 1.6;
   color: var(--ink-3);
 }
@@ -62,6 +62,9 @@ const year = new Date().getFullYear();
 }
 
 .colophon a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   color: var(--ink);
   text-decoration-color: var(--signal);
   text-underline-offset: 0.25em;

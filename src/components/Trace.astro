@@ -529,7 +529,7 @@ const nodes = [
 }
 
 .node-edge {
-  font-size: 0.9375rem;
+  font-size: var(--fs-sm);
   color: var(--ink);
 }
 
@@ -541,7 +541,7 @@ const nodes = [
 
 .node-role {
   color: var(--ink-2);
-  font-size: 0.9375rem;
+  font-size: var(--fs-sm);
   line-height: 1.45;
   margin-bottom: 0.6rem;
 }
@@ -569,7 +569,7 @@ const nodes = [
   justify-content: space-between;
   align-items: baseline;
   gap: 0.75rem;
-  font-size: 0.9375rem;
+  font-size: var(--fs-sm);
   color: var(--ink-2);
 }
 
@@ -581,7 +581,7 @@ const nodes = [
 
 /* Live timing numbers: the one place the mono face is used */
 .node-stats :global(.stat b.is-time) {
-  font: 400 0.875rem/1.5 var(--mono);
+  font: 400 var(--fs-xs)/1.5 var(--mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -724,19 +724,20 @@ const nodes = [
 
 .trace-foot {
   max-width: 80ch;
-  font-size: 0.875rem;
+  font-size: var(--fs-xs);
   line-height: 1.55;
   color: var(--ink-3);
 }
 
 .replay {
   flex: none;
+  min-height: var(--tap);
   padding: 0;
   border: 0;
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 0.9375rem;
+  font-size: var(--fs-sm);
   cursor: pointer;
 }
 
