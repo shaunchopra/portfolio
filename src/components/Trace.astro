@@ -6,11 +6,14 @@
 import Section from './Section.astro';
 
 const nodes = [
-  { key: 'browser', name: 'Your browser', role: 'asks for shaunchopra.com' },
-  { key: 'dns', name: 'Route 53', role: 'answers the DNS lookup' },
-  { key: 'edge', name: 'CloudFront', role: 'serves the page over HTTPS from the nearest edge location' },
-  { key: 'origin', name: 'S3 (Sydney)', role: 'keeps the files in a private bucket only CloudFront can read' },
+  { key: 'browser', name: 'Your browser', role: 'asks for shaunchopra.com', icon: null },
+  { key: 'dns', name: 'Route 53', role: 'answers the DNS lookup', icon: '/icons/aws/route53.svg' },
+  { key: 'edge', name: 'CloudFront', role: 'serves the page over HTTPS from the nearest edge location', icon: '/icons/aws/cloudfront.svg' },
+  { key: 'origin', name: 'S3 (Sydney)', role: 'keeps the files in a private bucket only CloudFront can read', icon: '/icons/aws/s3.svg' },
 ] as const;
+
+// Drawn size of each icon; CSS sizes it by --mark, this just reserves the space
+const ICON = 28;
 ---
 <Section id="route" title="How this page reaches you">
   <p class="route-note" id="route-note">I set up the hosting for this site on AWS myself. Every visit takes this route.</p>
@@ -20,7 +23,18 @@ const nodes = [
       {nodes.map((node, i) => (
         <li class="node" data-node={node.key}>
           <p class="node-head">
-            <span class="node-mark" aria-hidden="true"></span>
+            {node.icon ? (
+              // AWS's own icons, kept as files: inlined, their internal IDs could clash
+              <img class="node-mark" src={node.icon} alt="" width={ICON} height={ICON} />
+            ) : (
+              // No AWS service for the browser: a plain window outline in the ink colour
+              <svg class="node-mark" viewBox="0 0 28 28" width={ICON} height={ICON} aria-hidden="true">
+                <rect x="2.5" y="4.5" width="23" height="19" rx="2.5" />
+                <path d="M2.5 10h23" />
+                <circle cx="6.25" cy="7.25" r="0.9" />
+                <circle cx="9.25" cy="7.25" r="0.9" />
+              </svg>
+            )}
             <strong class="node-name">{node.name}</strong>
           </p>
           {node.key === 'edge' && <p class="node-edge" data-edge></p>}
@@ -482,7 +496,7 @@ const nodes = [
 
 .flow {
   --link: clamp(2.25rem, 4.5vw, 4.5rem); /* length of each connection */
-  --mark: 0.875rem;
+  --mark: 1.75rem; /* service icon size */
   --node-pad: 1rem;
 }
 
@@ -511,10 +525,21 @@ const nodes = [
 
 .node-mark {
   flex: none;
+  display: block;
   width: var(--mark);
   height: var(--mark);
-  border: 1px solid var(--ink);
-  background: var(--paper);
+}
+
+svg.node-mark {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+svg.node-mark circle {
+  fill: var(--ink);
+  stroke: none;
 }
 
 .node-name {
@@ -593,11 +618,6 @@ const nodes = [
   border-color: var(--signal);
 }
 
-.node.is-lit .node-mark {
-  background: var(--signal);
-  border-color: var(--signal);
-}
-
 .node.is-skipped {
   opacity: 0.5;
   border-style: dashed;
@@ -612,7 +632,7 @@ const nodes = [
   position: absolute;
   z-index: 1;
   left: 100%;
-  top: calc(var(--node-pad) + 0.7rem); /* centre of the name row */
+  top: calc(var(--node-pad) + var(--mark) / 2); /* centre of the icon row */
   width: var(--link);
   height: 0;
   pointer-events: none;
@@ -694,6 +714,7 @@ const nodes = [
       box-shadow 450ms ease;
   }
 
+  /* Opacity only, so the AWS icons keep their own colours */
   .node.is-busy .node-mark {
     animation: pulse 700ms ease-in-out infinite alternate;
   }
@@ -704,7 +725,7 @@ const nodes = [
 }
 
 @keyframes pulse {
-  to { box-shadow: 0 0 0 5px color-mix(in srgb, var(--signal) 30%, transparent); }
+  to { opacity: 0.45; }
 }
 
 @keyframes stat-in {
@@ -749,7 +770,8 @@ const nodes = [
   }
 
   .link {
-    left: calc(var(--node-pad) + var(--mark) / 2);
+    /* under the icon's centre: the node's side padding + half the icon */
+    left: calc(var(--node-pad) * 1.15 + var(--mark) / 2);
     top: 100%;
     width: 0;
     height: var(--link);
